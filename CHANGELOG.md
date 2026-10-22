@@ -1,5 +1,85 @@
 # 更新说明
 
+## 0.1.13
+
+**修复：DSH 升级到 `0.2.1-rc.2` 后，插件被判定为「与当前 dsh 不兼容」并被禁用；同时保证 `0.2.0-rc.2` 仍然可用。**
+
+### 成因：把「当前版本」写成了精确版本
+
+0.1.12 的清单里，每个 DSH 包都钉着一个**精确版本**：
+
+```json
+"peerDependencies": {
+  "@deepseek-ai/dsh-client-locale":   "0.2.0-rc.2",
+  "@deepseek-ai/dsh-client-ui-layout":"0.2.0-rc.2",
+  "@deepseek-ai/dsh-client-ui-slots": "0.2.0-rc.2",
+  "@deepseek-ai/dsh-host-webserver":  "0.2.0-rc.2"
+}
+```
+
+DSH 的判定逻辑（`dsh-app-boot/lib/index.js` 的 `unmetRequirements`）会拿**每一个** `@deepseek-ai/dsh` 或 `@deepseek-ai/dsh-*` 的 peer 范围去和运行时版本做 `semver.satisfies(..., { includePrerelease: true })`。精确版本号只能匹配它自己 —— **DSH 一升级，四个 peer 全部失效**，插件随即被标记为不兼容并禁用（`row.disabled = true`）。
+
+**这不是代码不兼容，是清单写错了。** 我实际检查了用到的每一个宿主 API：
+
+| 依赖 | 0.2.1-rc.2 中的状态 |
+| --- | --- |
+| `webServer` 服务 + `register(route)` 签名 | 未变 |
+| `skills` 服务 + `snapshot()` | 未变 |
+| `ctx.get()` 防御式获取 | 本来就不依赖注入 |
+| `dsh.client.inject` 里的 `dsh-client-ui-slots` | **包已不存在**（见下） |
+
+### 一个顺带发现的真实漂移
+
+`@deepseek-ai/dsh-client-ui-slots` 在 0.2.1 里**被合并进了 `dsh-cordis-client-runner`**：包目录不存在了，`SlotCore` 的实现搬了家，浏览器加载器改由 runner 的 id 提供。而我的清单还在 `dsh.client.inject` 里列着它。
+
+这个失效条目**不会报错** —— 加载器对缺失的 inject 项有 `if (dependency !== void 0)` 保护，静默跳过。所以它只会表现为「声明了一个解析不到的名字」，而不是失败。现在改成 `@deepseek-ai/dsh-client-ui-renderer`（0.2.1 里真正提供 `slots` 服务的包，也是官方包自己声明的那个）。
+
+### 修复：用一个范围取代一串钉死
+
+```json
+"engines": {
+  "dsh": ">=0.2.0-rc.2 <0.3.0-0"
+}
+```
+
+选 `engines.dsh` 而不是「把 peer 换成 `^0.2.0`」是有原因的：**DSH 的判定里，`engines.dsh` 存在时 `peerDependencies` 被完全忽略**。也就是说，只要写了它，兼容性就由**一个有意的范围**决定，而不是由「碰巧装了哪些包、各自钉了什么版本」决定。这比修好四个 peer 更根本 —— 下次升级是改这一行，而不是四处漏。
+
+上界 `<0.3.0-0` 是刻意的：0.3 是未经验证的大版本，宁可在启动时明确拒绝，也不要静默装上一个没测过的组合。
+
+### 验证方式
+
+**用 DSH 自己的判定函数**（从 `app.asar` 提取 `dsh-app-boot`，连同它需要的依赖一起加载），而不是我转写的副本：
+
+```
+runtime version reported by DSH itself : 0.2.1-rc.2
+
+=== 对已安装的 0.1.13 清单 ===
+verdict : COMPATIBLE (no issue)
+
+=== 同一个函数对 0.1.12 的清单 ===
+verdict : {"dsh-client-locale":"0.2.0-rc.2","dsh-client-ui-layout":"0.2.0-rc.2",
+           "dsh-client-ui-slots":"0.2.0-rc.2","dsh-host-webserver":"0.2.0-rc.2"}
+```
+
+第二条是**回归证明**：同一个函数在旧清单上精确复现了那 4 个未满足项，说明我找到的确实是当时拦截它的那一条判定。
+
+跨版本：
+
+```
+0.2.0-rc.2   COMPATIBLE     ← 老版本仍然可用
+0.2.1-rc.2   COMPATIBLE     ← 新版本已兼容
+0.2.2        COMPATIBLE
+0.3.0-rc.1   INCOMPATIBLE {"engines.dsh":">=0.2.0-rc.2 <0.3.0-0"}
+```
+
+### 新增 3 条校验（`verify` 从 14 项到 17 项）
+
+1. `engines.dsh` 必须存在且等于声明的范围；**且没有任何 dsh peer 钉死单一版本**（直接断言 0.1.12 的那个错误）
+2. 声明的范围必须接受每一个受支持的运行时，**并拒绝 0.3 / 0.1.9 / 1.0.0**
+3. `dsh.client.inject` 不得出现 0.2.1 里已消失的包，且必须包含 `dsh-client-ui-renderer`
+
+第 2 条用真实的 `semver`（7.8.5，与 DSH 内嵌版本一致）计算，所以它不是字符串比对。
+
 ## 0.1.12
 
 **修复：卸载技能后，「发现」页仍然显示「已安装」，要点开别的侧栏面板再回来才正常。**

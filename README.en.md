@@ -2,7 +2,7 @@
 
 **The Skills Market plugin for DeepSeek Harness**: browse skills on ClawHub and SkillHub in the desktop sidebar, read the description, look at the files, install to this machine once confirmed, and manage the installed skills in the same panel.
 
-Current version **0.1.12** ([changelog](./CHANGELOG.md)). Measured running on DeepSeek Harness `0.2.0-rc.2`; see the [acceptance records](#acceptance-records).
+Current version **0.1.13** ([changelog](./CHANGELOG.md)). Supports DeepSeek Harness `>=0.2.0-rc.2 <0.3.0` (`engines.dsh`), and has been measured running on both `0.2.0-rc.2` and `0.2.1-rc.2`; see the [acceptance records](#acceptance-records).
 
 **中文: [README.md](./README.md)**
 
@@ -370,6 +370,31 @@ The remaining confirmed items:
 - Contrast in the dark theme: row separators use `--dsw-alias-border-l1`, and the column headers are 10.5px small text
 - **All of 0.1.8's loading-state observation items**: the first-screen skeleton, the speed on a cache hit (switching away and back should be noticeably faster), the shelves not disappearing before reappearing when "Refresh" is clicked
 - **All of 0.1.9's install-dialog observation items**: clicking "Install" on the Discover page makes the dialog appear; the dialog contents match that row; when the same skill appears in two shelves, both switch to "Installed"
+
+### 0.1.13 — the plugin was disabled after DSH moved to 0.2.1-rc.2
+
+**Symptom**: after the desktop app upgraded to `0.2.1-rc.2`, the plugin card read "**installed, incompatible with the current dsh**" and the panel was unusable.
+
+**Cause**: not incompatible code — a manifest that wrote "the current version" as an exact version. Four `@deepseek-ai/dsh-*` peers were pinned to `0.2.0-rc.2`, and dsh's `unmetRequirements` compares each of them to the running version with `semver.satisfies`, so a single upgrade invalidates all of them.
+
+**Verification**: judged by **dsh's own `evaluatePluginCompatibility`**, extracted from `app.asar`, rather than by a copy I transcribed:
+
+```
+runtime version dsh reports itself : 0.2.1-rc.2
+on the installed 0.1.13 manifest   : COMPATIBLE (no issue)
+same function, 0.1.12 manifest     : 4 unmet peers (reproduces exactly what blocked it)
+```
+
+Across versions (same function, runtime version passed explicitly):
+
+```
+0.2.0-rc.2   COMPATIBLE     <- the older version still works
+0.2.1-rc.2   COMPATIBLE
+0.2.2        COMPATIBLE
+0.3.0-rc.1   INCOMPATIBLE
+```
+
+**Not verified**: one complete use of 0.1.13 in the real desktop interface (that needs a client restart and a click-through). What is proven above is that the **compatibility check passes**, not that "the interface has been exercised" — those are different claims and I do not want to merge them.
 
 ### Automated coverage compared
 

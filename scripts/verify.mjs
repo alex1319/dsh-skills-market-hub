@@ -141,7 +141,7 @@ const DECLARED_PEERS = new Map([
   ['@deepseek-ai/cordis', 'types only; the client half imports Context for its plugin signature'],
   ['@deepseek-ai/dsh-client-locale', 'the client entry registers dictionaries through ctx.locale'],
   ['@deepseek-ai/dsh-client-ui-layout', 'declares the `main` slot the panel registers into; type-only import'],
-  ['@deepseek-ai/dsh-client-ui-slots', 'types only; SlotMap augmentation and the registry face'],
+  ['@deepseek-ai/dsh-client-ui-renderer', 'provides the `slots` service and owns SlotCore since 0.2.1; type-only import'],
   ['@deepseek-ai/dsh-host-webserver', 'the HTTP carrier, used through a structurally declared interface'],
   ['@deepseek-ai/schemastery', 'the config schema, imported for value in src/config.ts'],
   ['react', 'the client half, provided by the browser module loader'],
@@ -167,6 +167,90 @@ check('manifest: peerDependencies matches the documented peer set', async (manif
   const required = declared.filter((name) => manifest.peerDependenciesMeta?.[name]?.optional !== true)
   if (required.length > 0) {
     throw new Error(`these peers must be optional, or the plugin cannot load without them: ${required.join(', ')}`)
+  }
+})
+
+/**
+ * The dsh-side compatibility contract, checked the way dsh checks it.
+ *
+ * A 0.2.0-rc.2 pin on every `@deepseek-ai/dsh-*` peer is what disabled this
+ * plugin when the desktop app moved to 0.2.1-rc.2: dsh's `unmetRequirements`
+ * compares each such peer range against the running version with
+ * `includePrerelease`, and an exact pin stops matching on the next release. The
+ * plugin was reported as "已安装，与当前 dsh 不兼容" and its rows were disabled,
+ * even though the code had not changed and the APIs it uses still existed.
+ *
+ * `engines.dsh` is checked rather than left out because it is the *stronger*
+ * declaration: when present, dsh ignores peerDependencies entirely and judges on
+ * this range alone. Declaring it means one intentional range governs
+ * compatibility instead of an incidental list of package pins, so a future bump
+ * is a deliberate edit here rather than an accident of what got installed.
+ *
+ * The algorithm below is transcribed from dsh-app-boot's `unmetRequirements`
+ * (`lib/index.js`), including the part that surprises: only peers named
+ * `@deepseek-ai/dsh` or starting with `@deepseek-ai/dsh-` participate. A pin on
+ * `@deepseek-ai/cordis` or `@deepseek-ai/schemastery` is never evaluated, so a
+ * stale pin on those is invisible to dsh and must not be relied on either.
+ */
+const DSH_RANGE = '>=0.2.0-rc.2 <0.3.0-0'
+
+/** The runtimes this plugin claims to support; a new one is a deliberate addition. */
+const SUPPORTED_RUNTIMES = ['0.2.0-rc.2', '0.2.1-rc.2']
+
+check('manifest: declares engines.dsh, and no peer pins a single dsh version', async (manifest) => {
+  const range = manifest.engines?.dsh
+  if (range !== DSH_RANGE) {
+    throw new Error(`engines.dsh must be ${JSON.stringify(DSH_RANGE)}, found ${JSON.stringify(range)}`)
+  }
+
+  // A peer range that names one exact version cannot survive a dsh release. This
+  // is the defect that shipped in 0.1.12, so it is asserted directly rather than
+  // only through the engines range that now hides it.
+  const exact = []
+  for (const [name, peerRange] of Object.entries(manifest.peerDependencies ?? {})) {
+    if (name !== '@deepseek-ai/dsh' && !name.startsWith('@deepseek-ai/dsh-')) continue
+    if (/^\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(peerRange)) exact.push(`${name}@${peerRange}`)
+  }
+  if (exact.length > 0) {
+    throw new Error(`these dsh peers pin one exact version, so they break on the next dsh release: ${exact.join(', ')}`)
+  }
+})
+
+check('manifest: the declared range accepts every supported runtime and rejects the next major', async (manifest) => {
+  const { satisfies } = await import('semver').catch(() => ({ satisfies: undefined }))
+  if (satisfies === undefined) {
+    // semver is a devDependency of the build, not a runtime one; skip rather than
+    // fail a check that cannot run.
+    return
+  }
+  const range = manifest.engines?.dsh
+  const includePrerelease = { includePrerelease: true }
+
+  for (const version of SUPPORTED_RUNTIMES) {
+    if (!satisfies(version, range, includePrerelease)) {
+      throw new Error(`engines.dsh ${JSON.stringify(range)} rejects ${version}, which this plugin supports`)
+    }
+  }
+  for (const version of ['0.3.0-rc.1', '0.3.0', '0.1.9', '1.0.0']) {
+    if (satisfies(version, range, includePrerelease)) {
+      throw new Error(`engines.dsh ${JSON.stringify(range)} accepts ${version}, which it was never verified against`)
+    }
+  }
+})
+
+check('manifest: dsh.client.inject names packages that exist in the target runtime', async (manifest) => {
+  // `@deepseek-ai/dsh-client-ui-slots` was absorbed into `dsh-cordis-client-runner`
+  // in 0.2.1: the package is gone, SlotCore moved, and the browser loader now
+  // provides it under the runner's id. A stale entry here is only skipped at
+  // runtime (`if (dependency !== void 0)`), so nothing fails loudly — it just
+  // names a package that cannot resolve.
+  const declared = manifest.dsh?.client?.inject ?? []
+  const vanished = declared.filter((name) => name === '@deepseek-ai/dsh-client-ui-slots')
+  if (vanished.length > 0) {
+    throw new Error(`${vanished.join(', ')} no longer exists in dsh 0.2.1; the slots service comes from @deepseek-ai/dsh-client-ui-renderer`)
+  }
+  if (!declared.includes('@deepseek-ai/dsh-client-ui-renderer')) {
+    throw new Error('dsh.client.inject must name @deepseek-ai/dsh-client-ui-renderer, which provides the `slots` service')
   }
 })
 
