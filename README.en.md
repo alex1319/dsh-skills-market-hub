@@ -2,7 +2,7 @@
 
 **The Skills Market plugin for DeepSeek Harness**: browse skills on ClawHub and SkillHub in the desktop sidebar, read the description, look at the files, install to this machine once confirmed, and manage the installed skills in the same panel.
 
-Current version **0.1.13** ([changelog](./CHANGELOG.md)). Supports DeepSeek Harness `>=0.2.0-rc.2 <0.3.0` (`engines.dsh`), and has been measured running on both `0.2.0-rc.2` and `0.2.1-rc.2`; see the [acceptance records](#acceptance-records).
+Current version **0.1.14** ([changelog](./CHANGELOG.md)). Supports DeepSeek Harness `>=0.2.0-rc.2 <0.4.0` (`engines.dsh`), covering `0.2.x` and `0.3.x`; it has run on `0.2.0-rc.2` and `0.2.1-rc.2` and passes the compatibility check on `0.3.0-rc.2`; see the [acceptance records](#acceptance-records).
 
 **中文: [README.md](./README.md)**
 
@@ -396,16 +396,35 @@ Across versions (same function, runtime version passed explicitly):
 
 **Not verified**: one complete use of 0.1.13 in the real desktop interface (that needs a client restart and a click-through). What is proven above is that the **compatibility check passes**, not that "the interface has been exercised" — those are different claims and I do not want to merge them.
 
+### 0.1.14 — the plugin was disabled after DSH moved to 0.3.0-rc.2 (compatible with both 0.2.x and 0.3.x)
+
+**Symptom**: under DSH 0.3.0-rc.2 the plugin card showed “installed, incompatible with the current dsh” and the panel was unavailable.
+
+**Cause**: three boundaries changed together:
+1. `engines.dsh` stopped at `<0.3.0-0`, so `0.3.0-rc.2` was judged out of range;
+2. the connection layer removed `Connection.requestRejection` in 0.2.2 and website routes moved to an `auth` policy (default `required`). The plugin had relied on `requestRejection` for its own gate and registered its route without `auth`;
+3. the client runtime moved to React 19, so the development types had to follow (`@types/react` / `@types/react-dom` 19.3).
+
+**Changes**: the engine and the four DSH peer ranges widened to `>=0.2.0-rc.2 <0.4.0-0`; the route declares `auth: 'required'`; `requestRejection` is now optional — hosts before 0.2.2 still provide it and it keeps working, while 0.2.2+ enforces the host's `auth` policy; React 19 types and devDependencies updated; `PLUGIN_VERSION` synced to 0.1.14.
+
+**Verification**:
+- `pnpm typecheck` / `build` pass; offline tests **375/375**; `verify` **17/17**; `pack:check` **15/15**.
+- Reading the local profile through DSH 0.3.0-rc.2's `plugin_manager list_bundles`: `dsh-skills-market-hub` version `0.1.14`, `enabled: true`, `installed: true`, **no `incompatible-version` error**.
+- Range judgement (`scripts/verify.mjs`): `0.2.0-rc.2` / `0.2.1-rc.2` / `0.3.0-rc.2` pass; `0.4.0-rc.1` / `0.4.0` / `0.1.9` / `1.0.0` are rejected.
+- Old-host compatibility: the offline test simulating an old host (`requestRejection` present, `register` ignoring `auth`) passes; the route `auth: 'required'` assertion passes.
+
+**Not verified**: one complete click-through in the real desktop app after a restart on 0.3.0-rc.2 (open the panel, install/uninstall). What is proven above is the compatibility judgement and the load preconditions, not a UI regression pass.
+
 ### Automated coverage compared
 
-The part `pnpm check` runs and the manual observations above are complementary, not a substitute for each other. As of 0.1.12:
+The part `pnpm check` runs and the manual observations above are complementary, not a substitute for each other. As of 0.1.14:
 
 | Layer | Count | Description |
 | --- | --- | --- |
 | Offline tests | 375 | Includes normalization against real upstream response fixtures (categories, tags, security verdict, popularity), the install/uninstall lifecycle (a real temporary directory), **the invariant that the scanned directory holds skills only**, retries and branching of a failed publish, the installed-filter logic, controller races and pagination guards, real component rendering, the category-tag fallback chain, stale-build detection, **the sort rules of the five Discover shelves and degradation when "one registry is down"**, **cache hits and forced refresh on the Discover page**, **the write ordering of vocabulary reads**, **panel-level install-target resolution (three sources + two empty states)**, **the pre-install harness readability check**, **the same policy published in all three places, list/detail/uninstall**, **the installed mark cleared in three views at once after an uninstall** |
 | Real upstream integration | 8 | Needs the network, skipped by default; includes one real install and uninstall, and reading the category vocabulary through to the card tags |
 | Package closure | 15 | Whether the artifact can still load on its own after being installed into an empty directory |
-| Contract checks | 14 | Manifest, patch layer, client purity, theme tokens, version consistency, peer set |
+| Contract checks | 17 | Manifest, patch layer, client purity, theme tokens, version consistency, peer set |
 
 The category item illustrates the division of labour between the two kinds of coverage particularly well: **the offline tests all green while the live test failed**. The unit test filled the vocabulary by hand and never went over the network, so a wrong request path passed all the same; the live test hit the real registry and immediately found that `/api/categories` returns an empty 405. After fixing it, an offline test was added (pointing the base URL at a local HTTP server and asserting the request path) so that this class of error can be caught without the network next time — manual observation finds the problem, the live test locates the cause, the offline test cements the line of defence; none of the three steps can be dropped.
 

@@ -46,6 +46,7 @@ describe('skills-market-hub HTTP surface', () => {
       assert.equal(webServer.routes.length, 1)
       assert.equal(webServer.routes[0].kind, 'prefix')
       assert.equal(webServer.routes[0].path, ROUTE_PREFIX)
+      assert.equal(webServer.routes[0].auth, 'required', 'the route asks the host to admit it (DSH 0.2.2+)')
       await host.disposeAll()
     })
 
@@ -256,6 +257,12 @@ describe('skills-market-hub HTTP surface', () => {
       // structural contract documents.
       services.connection = { requestRejection: () => true }
       assert.equal((await request(base, `${ROUTE_PREFIX}/ping`)).status, 403)
+
+      // DSH 0.2.2+ removed the predicate from Connection; the route's own
+      // `auth` policy is then the admission fence, so its absence must not
+      // lock the surface (or throw).
+      services.connection = {}
+      assert.equal((await request(base, `${ROUTE_PREFIX}/ping`)).status, 200)
 
       await webServer.close()
       await fake.disposeAll()

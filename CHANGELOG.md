@@ -1,5 +1,28 @@
 # 更新说明
 
+## 0.1.14
+
+**修复：DSH 升级到 `0.3.0-rc.2` 后插件被判定为「与当前 dsh 不兼容」并被禁用；同时保持 `0.2.x` 可用。**
+
+### 兼容性声明
+
+- `engines.dsh` 从 `>=0.2.0-rc.2 <0.3.0-0` 放宽为 `>=0.2.0-rc.2 <0.4.0-0`，四个 DSH peer 依赖同步放宽。
+- `react` peer 放宽为 `^18.2.0 || ^19.0.0`，devDependencies 跟到 DSH `0.3.0-rc.2` 与 React 19 类型。
+
+### 0.3.0 的真实 API 变化
+
+- 连接层在 0.2.2 移除了 `Connection.requestRejection`，网站路由改为 `auth` 认证策略（`'anonymous' | 'required' | 'deny'`，默认 `required`）。
+- 插件路由现在显式声明 `auth: 'required'`；旧的 `requestRejection` 接缝改为可选：在 0.2.2 之前的宿主上，插件仍然调用它并生效；在 0.2.2+ 上由宿主的 `auth` 策略拦截。
+- 客户端运行时升级到 React 19；本插件不使用已移除的 React API，构建外部依赖保持 `react` / `react/jsx-runtime` / `react-dom` / `react-dom/client`。
+
+### 验证
+
+- `pnpm typecheck`、`pnpm build` 通过；离线测试 375/375；`verify` 17/17；`pack:check` 15/15。
+- 在 DSH 0.3.0-rc.2 下用 `plugin_manager list_bundles` 检查本机 profile：`dsh-skills-market-hub` 为 `0.1.14`、`enabled: true`、`installed: true`，不再报 `incompatible-version`。
+- 兼容范围判定：`0.2.0-rc.2`、`0.2.1-rc.2`、`0.3.0-rc.2` 通过；`0.4.0-rc.1`、`0.4.0`、`0.1.9`、`1.0.0` 拒绝。
+
+**未验证**：0.3.0-rc.2 真实桌面端重启后的完整界面点击（面板打开、安装、卸载）。
+
 ## 0.1.13
 
 **修复：DSH 升级到 `0.2.1-rc.2` 后，插件被判定为「与当前 dsh 不兼容」并被禁用；同时保证 `0.2.0-rc.2` 仍然可用。**

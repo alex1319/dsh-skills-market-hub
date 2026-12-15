@@ -192,10 +192,10 @@ check('manifest: peerDependencies matches the documented peer set', async (manif
  * `@deepseek-ai/cordis` or `@deepseek-ai/schemastery` is never evaluated, so a
  * stale pin on those is invisible to dsh and must not be relied on either.
  */
-const DSH_RANGE = '>=0.2.0-rc.2 <0.3.0-0'
+const DSH_RANGE = '>=0.2.0-rc.2 <0.4.0-0'
 
 /** The runtimes this plugin claims to support; a new one is a deliberate addition. */
-const SUPPORTED_RUNTIMES = ['0.2.0-rc.2', '0.2.1-rc.2']
+const SUPPORTED_RUNTIMES = ['0.2.0-rc.2', '0.2.1-rc.2', '0.3.0-rc.2']
 
 check('manifest: declares engines.dsh, and no peer pins a single dsh version', async (manifest) => {
   const range = manifest.engines?.dsh
@@ -231,7 +231,7 @@ check('manifest: the declared range accepts every supported runtime and rejects 
       throw new Error(`engines.dsh ${JSON.stringify(range)} rejects ${version}, which this plugin supports`)
     }
   }
-  for (const version of ['0.3.0-rc.1', '0.3.0', '0.1.9', '1.0.0']) {
+  for (const version of ['0.4.0-rc.1', '0.4.0', '0.1.9', '1.0.0']) {
     if (satisfies(version, range, includePrerelease)) {
       throw new Error(`engines.dsh ${JSON.stringify(range)} accepts ${version}, which it was never verified against`)
     }

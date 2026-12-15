@@ -23,6 +23,12 @@ export interface WebServerLike {
     register(route: {
         kind: 'exact' | 'prefix';
         path: string;
+        /**
+         * Route admission policy (DSH 0.2.2+). Older hosts ignore the property,
+         * and `required` is the default on newer hosts; declaring it explicitly
+         * keeps the market behind the host's authentication fence on both.
+         */
+        auth?: 'anonymous' | 'required' | 'deny';
         handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
     }): () => void;
 }
@@ -34,7 +40,11 @@ export interface WebServerLike {
  * {@link evaluateGate} for why the numeric form is worth preserving.
  */
 export interface RequestGate {
-    requestRejection(req: IncomingMessage, res: ServerResponse): unknown;
+    /**
+     * Removed in DSH 0.2.2 (route admission moved into `auth` on the route).
+     * Optional so one build runs on 0.2.x and 0.3.x alike.
+     */
+    requestRejection?(req: IncomingMessage, res: ServerResponse): unknown;
 }
 /**
  * Resolves the gate for one request.
